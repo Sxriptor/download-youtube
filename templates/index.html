@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>YouTube Video Downloader</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <h1>🎬 YouTube Video Downloader</h1>
+            <p class="subtitle">Download videos and audio from YouTube</p>
+            
+            <form id="downloadForm">
+                <div class="input-group">
+                    <input 
+                        type="text" 
+                        id="urlInput" 
+                        placeholder="Paste YouTube URL here..."
+                        required
+                    >
+                </div>
+                
+                <div class="format-group">
+                    <label>Download Format:</label>
+                    <div class="radio-group">
+                        <label class="radio-label">
+                            <input type="radio" name="format" value="best" checked>
+                            <span>Best Quality</span>
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="format" value="video">
+                            <span>Video Only</span>
+                        </label>
+                        <label class="radio-label">
+                            <input type="radio" name="format" value="audio">
+                            <span>Audio Only (MP3)</span>
+                        </label>
+                    </div>
+                </div>
+                
+                <button type="submit" id="downloadBtn" class="btn-primary">
+                    <span id="btnText">Download</span>
+                    <span id="btnLoader" class="loader" style="display: none;"></span>
+                </button>
+            </form>
+            
+            <div id="message" class="message" style="display: none;"></div>
+            
+            <div id="downloadsSection" class="downloads-section" style="display: none;">
+                <h2>Recent Downloads</h2>
+                <div id="downloadsList"></div>
+            </div>
+        </div>
+    </div>
+    
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>
