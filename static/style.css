@@ -69,6 +69,68 @@ h1 {
     font-weight: 500;
 }
 
+.save-location-group {
+    margin-bottom: 25px;
+}
+
+.save-location-group label {
+    display: block;
+    margin-bottom: 10px;
+    color: #333;
+    font-weight: 500;
+}
+
+.location-input-group {
+    display: flex;
+    gap: 10px;
+}
+
+#savePathInput {
+    flex: 1;
+    padding: 12px;
+    border: 2px solid #e0e0e0;
+    border-radius: 8px;
+    font-size: 14px;
+    background: white;
+    color: #333;
+    transition: border-color 0.3s;
+}
+
+#savePathInput:focus {
+    outline: none;
+    border-color: #667eea;
+}
+
+.btn-secondary {
+    padding: 12px 20px;
+    background: #6c757d;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.3s;
+    white-space: nowrap;
+}
+
+.btn-secondary:hover {
+    background: #5a6268;
+}
+
+.help-text {
+    display: block;
+    margin-top: 5px;
+    color: #666;
+    font-size: 0.85em;
+}
+
+.message.info {
+    background: #d1ecf1;
+    color: #0c5460;
+    border: 1px solid #bee5eb;
+}
+
 .radio-group {
     display: flex;
     gap: 15px;

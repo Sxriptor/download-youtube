@@ -17,7 +17,7 @@
                     <input 
                         type="text" 
                         id="urlInput" 
-                        placeholder="Paste YouTube URL here..."
+                        placeholder="Paste YouTube URL here (supports playlists)..."
                         required
                     >
                 </div>
@@ -38,6 +38,21 @@
                             <span>Audio Only (MP3)</span>
                         </label>
                     </div>
+                </div>
+                
+                <div class="save-location-group">
+                    <label>Save Location:</label>
+                    <div class="location-input-group">
+                        <input 
+                            type="text" 
+                            id="savePathInput" 
+                            placeholder="Default: downloads folder (or enter path like D:\Youtube\Ryan50states)"
+                        >
+                        <button type="button" id="browseFolderBtn" class="btn-secondary">
+                            📁 Browse
+                        </button>
+                    </div>
+                    <small class="help-text">Choose where to save downloaded files</small>
                 </div>
                 
                 <button type="submit" id="downloadBtn" class="btn-primary">

@@ -7,17 +7,43 @@ document.addEventListener('DOMContentLoaded', function() {
     const message = document.getElementById('message');
     const downloadsSection = document.getElementById('downloadsSection');
     const downloadsList = document.getElementById('downloadsList');
+    const savePathInput = document.getElementById('savePathInput');
+    const browseFolderBtn = document.getElementById('browseFolderBtn');
+
+    // Handle folder browsing
+    browseFolderBtn.addEventListener('click', function() {
+        // For desktop apps, we need to use a prompt since browsers can't access full paths
+        // In a real desktop app (Electron, etc.), you'd use native file dialogs
+        const path = prompt('Enter the full path where you want to save files:\n\nExample: D:\\Youtube\\Ryan50states');
+        
+        if (path && path.trim()) {
+            const trimmedPath = path.trim();
+            savePathInput.value = trimmedPath;
+            showMessage(`Save location set to: ${trimmedPath}`, 'success');
+        }
+    });
+
+    // Allow users to type directly in the input field
+    savePathInput.addEventListener('change', function() {
+        if (savePathInput.value.trim()) {
+            showMessage(`Save location set to: ${savePathInput.value.trim()}`, 'success');
+        }
+    });
 
     form.addEventListener('submit', async function(e) {
         e.preventDefault();
         
         const url = urlInput.value.trim();
         const format = document.querySelector('input[name="format"]:checked').value;
+        const savePath = savePathInput.value.trim() || '';
         
         if (!url) {
             showMessage('Please enter a YouTube URL', 'error');
             return;
         }
+        
+        // Check if it's a playlist
+        const isPlaylist = url.includes('playlist') || url.includes('list=');
         
         // Show loading state
         downloadBtn.disabled = true;
@@ -25,23 +51,34 @@ document.addEventListener('DOMContentLoaded', function() {
         btnLoader.style.display = 'inline-block';
         hideMessage();
         
+        if (isPlaylist) {
+            showMessage('Downloading playlist... This may take a while.', 'info');
+        }
+        
         try {
             const response = await fetch('/download', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                 },
-                body: JSON.stringify({ url, format })
+                body: JSON.stringify({ url, format, savePath })
             });
             
             const data = await response.json();
             
             if (response.ok && data.success) {
-                showMessage(`Successfully downloaded: ${data.title}`, 'success');
+                if (data.playlist) {
+                    showMessage(`Successfully downloaded playlist: ${data.title} (${data.count} videos) to ${data.path}`, 'success');
+                } else {
+                    showMessage(`Successfully downloaded: ${data.title}`, 'success');
+                    // For single videos, we can still trigger browser download if no custom path
+                    if (!savePath && data.download_url) {
+                        window.location.href = data.download_url;
+                    } else {
+                        showMessage(`File saved to: ${data.path || savePath}`, 'success');
+                    }
+                }
                 urlInput.value = '';
-                
-                // Trigger download
-                window.location.href = data.download_url;
                 
                 // Refresh downloads list
                 loadDownloads();
