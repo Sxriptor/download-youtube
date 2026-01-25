@@ -9,11 +9,15 @@ document.addEventListener('DOMContentLoaded', function() {
     const downloadsList = document.getElementById('downloadsList');
     const savePathInput = document.getElementById('savePathInput');
     const browseFolderBtn = document.getElementById('browseFolderBtn');
+    const playlistPreview = document.getElementById('playlistPreview');
+    const playlistInfo = document.getElementById('playlistInfo');
+    const videoList = document.getElementById('videoList');
+
+    let currentSessionId = null;
+    let eventSource = null;
 
     // Handle folder browsing
     browseFolderBtn.addEventListener('click', function() {
-        // For desktop apps, we need to use a prompt since browsers can't access full paths
-        // In a real desktop app (Electron, etc.), you'd use native file dialogs
         const path = prompt('Enter the full path where you want to save files:\n\nExample: D:\\Youtube\\Ryan50states');
         
         if (path && path.trim()) {
@@ -30,6 +34,59 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
+    // Check if URL is a playlist and fetch info
+    urlInput.addEventListener('blur', async function() {
+        const url = urlInput.value.trim();
+        if (url && (url.includes('playlist') || url.includes('list='))) {
+            await fetchPlaylistInfo(url);
+        } else {
+            playlistPreview.style.display = 'none';
+        }
+    });
+
+    async function fetchPlaylistInfo(url) {
+        try {
+            const response = await fetch('/get_playlist_info', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ url })
+            });
+
+            const data = await response.json();
+
+            if (response.ok && data.success) {
+                displayPlaylistPreview(data);
+            }
+        } catch (error) {
+            console.error('Error fetching playlist info:', error);
+        }
+    }
+
+    function displayPlaylistPreview(data) {
+        playlistPreview.style.display = 'block';
+        playlistInfo.innerHTML = `
+            <div class="playlist-header">
+                <h3>${data.playlist_title}</h3>
+                <span class="video-count">${data.video_count} videos</span>
+            </div>
+        `;
+
+        videoList.innerHTML = data.videos.map((video, idx) => `
+            <div class="video-item" data-index="${idx}" id="video-${idx}">
+                <div class="video-number">${video.index}</div>
+                <div class="video-details">
+                    <div class="video-title">${video.title}</div>
+                    <div class="video-status">Waiting...</div>
+                </div>
+                <div class="video-progress">
+                    <div class="progress-bar">
+                        <div class="progress-fill" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+        `).join('');
+    }
+
     form.addEventListener('submit', async function(e) {
         e.preventDefault();
         
@@ -42,7 +99,6 @@ document.addEventListener('DOMContentLoaded', function() {
             return;
         }
         
-        // Check if it's a playlist
         const isPlaylist = url.includes('playlist') || url.includes('list=');
         
         // Show loading state
@@ -51,49 +107,126 @@ document.addEventListener('DOMContentLoaded', function() {
         btnLoader.style.display = 'inline-block';
         hideMessage();
         
-        if (isPlaylist) {
-            showMessage('Downloading playlist... This may take a while.', 'info');
-        }
+        // Generate session ID
+        currentSessionId = 'session_' + Date.now();
         
         try {
             const response = await fetch('/download', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({ url, format, savePath })
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ url, format, savePath, sessionId: currentSessionId })
             });
             
             const data = await response.json();
             
             if (response.ok && data.success) {
-                if (data.playlist) {
-                    showMessage(`Successfully downloaded playlist: ${data.title} (${data.count} videos) to ${data.path}`, 'success');
-                } else {
-                    showMessage(`Successfully downloaded: ${data.title}`, 'success');
-                    // For single videos, we can still trigger browser download if no custom path
-                    if (!savePath && data.download_url) {
-                        window.location.href = data.download_url;
-                    } else {
-                        showMessage(`File saved to: ${data.path || savePath}`, 'success');
-                    }
-                }
-                urlInput.value = '';
-                
-                // Refresh downloads list
-                loadDownloads();
+                // Start listening to progress updates
+                startProgressStream(currentSessionId, isPlaylist);
             } else {
                 showMessage(data.error || 'Download failed', 'error');
+                resetButton();
             }
         } catch (error) {
             showMessage('An error occurred: ' + error.message, 'error');
-        } finally {
-            // Reset button state
-            downloadBtn.disabled = false;
-            btnText.style.display = 'inline';
-            btnLoader.style.display = 'none';
+            resetButton();
         }
     });
+
+    function startProgressStream(sessionId, isPlaylist) {
+        if (eventSource) {
+            eventSource.close();
+        }
+
+        eventSource = new EventSource(`/progress/${sessionId}`);
+
+        eventSource.onmessage = function(event) {
+            const data = JSON.parse(event.data);
+            handleProgressUpdate(data, isPlaylist);
+        };
+
+        eventSource.onerror = function() {
+            eventSource.close();
+            resetButton();
+        };
+    }
+
+    function handleProgressUpdate(data, isPlaylist) {
+        switch(data.type) {
+            case 'playlist_start':
+                showMessage(`Starting playlist download: ${data.playlist_title} (${data.total_videos} videos)`, 'info');
+                break;
+
+            case 'video_progress':
+                updateVideoProgress(data.video_index, data.percent, `${data.speed} - ETA: ${data.eta}`);
+                break;
+
+            case 'video_complete':
+                markVideoComplete(data.video_index, data.filename);
+                break;
+
+            case 'playlist_complete':
+                showMessage(data.message, 'success');
+                resetButton();
+                eventSource.close();
+                urlInput.value = '';
+                setTimeout(() => {
+                    playlistPreview.style.display = 'none';
+                }, 3000);
+                loadDownloads();
+                break;
+
+            case 'progress':
+                showMessage(`Downloading... ${data.percent} (${data.speed})`, 'info');
+                break;
+
+            case 'complete':
+                showMessage(`Successfully downloaded: ${data.title}`, 'success');
+                resetButton();
+                eventSource.close();
+                urlInput.value = '';
+                loadDownloads();
+                break;
+
+            case 'error':
+                showMessage(`Error: ${data.message}`, 'error');
+                resetButton();
+                eventSource.close();
+                break;
+        }
+    }
+
+    function updateVideoProgress(index, percent, status) {
+        const videoItem = document.getElementById(`video-${index}`);
+        if (videoItem) {
+            videoItem.classList.add('downloading');
+            const statusEl = videoItem.querySelector('.video-status');
+            const progressFill = videoItem.querySelector('.progress-fill');
+            
+            statusEl.textContent = status;
+            const percentNum = parseFloat(percent);
+            if (!isNaN(percentNum)) {
+                progressFill.style.width = percentNum + '%';
+            }
+        }
+    }
+
+    function markVideoComplete(index, filename) {
+        const videoItem = document.getElementById(`video-${index}`);
+        if (videoItem) {
+            videoItem.classList.remove('downloading');
+            videoItem.classList.add('completed');
+            const statusEl = videoItem.querySelector('.video-status');
+            statusEl.textContent = '✓ Complete';
+            const progressFill = videoItem.querySelector('.progress-fill');
+            progressFill.style.width = '100%';
+        }
+    }
+
+    function resetButton() {
+        downloadBtn.disabled = false;
+        btnText.style.display = 'inline';
+        btnLoader.style.display = 'none';
+    }
     
     function showMessage(text, type) {
         message.textContent = text;
